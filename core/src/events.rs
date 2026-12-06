@@ -20,9 +20,17 @@ pub enum Event {
     /// Гость отключился (видно у хоста).
     GuestLeft { id: String },
     /// Гость успешно подключён (видно у гостя).
-    JoinedHost { local_port: u16, world_name: String },
+    JoinedHost { local_port: u16, world_name: String, voice_port: Option<u16> },
     /// Периодический статус соединения с пиром.
-    PeerStatus { id: String, rtt_ms: u32, path: PathKind },
+    PeerStatus {
+        id: String,
+        rtt_ms: u32,
+        path: PathKind,
+        tx_bps: u64,
+        rx_bps: u64,
+        loss_pct: f32,
+        voice_active: bool,
+    },
     /// Соединение потеряно.
     Disconnected { reason: String },
     /// Идёт попытка переподключения.

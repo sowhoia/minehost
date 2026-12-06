@@ -10,6 +10,8 @@ async fn main() -> anyhow::Result<()> {
         world_name: world.motd,
         secret_key: None,
         use_relays: true,
+        voice_port: None,
+        max_players: None,
     })
     .await?;
     println!("\n=== Код приглашения ===\n{}\n", session.invite_code);

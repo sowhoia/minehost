@@ -54,21 +54,43 @@ xattr -cr /Applications/MineHost.app
 ## Сборка
 
 ```bash
-cargo test                 # ядро
+cargo test -p mine-host-core   # ядро
 cd app && npm install
-npm run tauri dev          # запуск в dev-режиме
-npm run tauri build        # установщик под текущую ОС (Win/macOS/Linux)
+npm run tauri dev              # запуск в dev-режиме
+npm run tauri build            # установщик под текущую ОС (Win/macOS/Linux)
 ```
 
 CLI без GUI (для отладки): `cargo run -p mine-host-core --example host`
 и `cargo run -p mine-host-core --example join <код>`.
 
+### Проверки перед пушем
+
+Ровно то же гоняет CI, так что локальный прогон экономит круг:
+
+```bash
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+```
+
+```bash
+cd app && npm run check && npm test
+```
+
+`cargo clippy --workspace` компилирует и крейт приложения, а `generate_context!`
+вшивает в бинарь содержимое `app/build` — поэтому перед ним нужен хотя бы один
+`npm run build` (в CI это отдельный шаг).
+
 ## Архитектура
 
 - `core/` — Rust: Iroh QUIC-туннель (TCP-потоки + UDP-датаграммы для голоса),
   LAN-обнаружение/маяк, инвайт-коды `mh:…`, события для UI.
-- `app/` — Tauri 2 + SvelteKit GUI: вкладки «Хостинг» / «Подключение» /
-  «Игроки» / «Диагностика», трей, уведомления.
+- `app/src-tauri/` — команды Tauri: сессия хоста/гостя, запуск `server.jar`,
+  ключ хоста, трей и уведомления.
+- `app/src/lib/` — фронтенд без разметки: `session.svelte.ts` (всё состояние и
+  вызовы бэкенда), `format.ts` / `cosmetics.ts` / `storage.ts` — чистые функции
+  под юнит-тестами, `types.ts` — зеркало сериализации ядра.
+- `app/src/lib/components/` — вкладки «Хостинг» / «Подключение» / «Игроки» /
+  «Диагностика»; каждая держит свой CSS, общие примитивы — в
+  `lib/styles/app.css`.
 
 ## Релизы и автообновления
 

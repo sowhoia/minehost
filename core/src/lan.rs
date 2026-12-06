@@ -1,16 +1,19 @@
 //! Обнаружение LAN-мира Minecraft и LAN-маяк для гостя.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
+use tokio::sync::watch;
 
 pub const MC_MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(224, 0, 2, 60);
 pub const MC_MULTICAST_PORT: u16 = 4445;
 pub const BEACON_INTERVAL: Duration = Duration::from_millis(1500);
+pub const WORLD_TTL: Duration = Duration::from_secs(6);
 
 /// Сокет для прослушивания анонсов. SO_REUSEADDR — Minecraft-клиент на этой же
 /// машине тоже слушает 4445. Вступаем в группу и на default-, и на loopback-
@@ -94,6 +97,118 @@ pub struct LanAnnounce {
     pub port: u16,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LanWorld {
+    pub motd: String,
+    pub port: u16,
+}
+
+/// Чистая таблица активных LAN-миров: дедупликация по порту, обновление MOTD
+/// и протухание записей, которых не было слышно дольше `WORLD_TTL`.
+#[derive(Debug, Default)]
+pub(crate) struct LanRegistry {
+    entries: HashMap<u16, (String, Instant)>,
+}
+
+impl LanRegistry {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Возвращает `true`, если видимый список миров изменился.
+    pub(crate) fn record(&mut self, port: u16, motd: String, now: Instant) -> bool {
+        match self.entries.get_mut(&port) {
+            Some((existing_motd, last_seen)) => {
+                *last_seen = now;
+                if *existing_motd != motd {
+                    *existing_motd = motd;
+                    true
+                } else {
+                    false
+                }
+            }
+            None => {
+                self.entries.insert(port, (motd, now));
+                true
+            }
+        }
+    }
+
+    /// Удаляет миры, не анонсировавшиеся дольше `WORLD_TTL`.
+    /// Возвращает `true`, если хотя бы одна запись была удалена.
+    pub(crate) fn prune(&mut self, now: Instant) -> bool {
+        let before = self.entries.len();
+        self.entries
+            .retain(|_, (_, last_seen)| now.saturating_duration_since(*last_seen) <= WORLD_TTL);
+        self.entries.len() != before
+    }
+
+    pub(crate) fn snapshot(&self) -> Vec<LanWorld> {
+        let mut worlds: Vec<LanWorld> = self
+            .entries
+            .iter()
+            .map(|(&port, (motd, _))| LanWorld { motd: motd.clone(), port })
+            .collect();
+        worlds.sort_by_key(|w| w.port);
+        worlds
+    }
+}
+
+/// Фоновый радар LAN-миров: слушает мультикаст 224.0.2.60:4445 и публикует
+/// актуальный отсортированный список через `watch`. Останавливается при drop.
+pub struct LanScanner {
+    rx: watch::Receiver<Vec<LanWorld>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl LanScanner {
+    pub fn start() -> Result<Self> {
+        let sock = discovery_socket().context("bind multicast 4445")?;
+        let (tx, rx) = watch::channel(Vec::new());
+        let task = tokio::spawn(async move {
+            let mut reg = LanRegistry::new();
+            let mut buf = [0u8; 1024];
+            let mut tick = tokio::time::interval(Duration::from_secs(1));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    recv = sock.recv_from(&mut buf) => {
+                        if let Ok((len, _src)) = recv {
+                            if let Some(a) = parse_announce(&buf[..len]) {
+                                if reg.record(a.port, a.motd, Instant::now())
+                                    && tx.send(reg.snapshot()).is_err()
+                                {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    _ = tick.tick() => {
+                        if reg.prune(Instant::now()) && tx.send(reg.snapshot()).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+        Ok(Self { rx, task })
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<Vec<LanWorld>> {
+        self.rx.clone()
+    }
+
+    pub fn snapshot(&self) -> Vec<LanWorld> {
+        self.rx.borrow().clone()
+    }
+}
+
+impl Drop for LanScanner {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<&'a str> {
     let start = s.find(open)? + open.len();
     let end = s[start..].find(close)? + start;
@@ -143,5 +258,46 @@ mod tests {
         let parsed = parse_announce(&build_announce(&src)).unwrap();
         assert_eq!(parsed.motd, src.motd);
         assert_eq!(parsed.port, src.port);
+    }
+
+    #[test]
+    fn registry_dedups_updates_sorts_and_expires() {
+        let mut reg = LanRegistry::new();
+        let t0 = Instant::now();
+
+        assert!(reg.record(50002, "World B".into(), t0));
+        assert!(reg.record(50001, "World A".into(), t0));
+        // Повторный анонс с тем же MOTD только продлевает TTL, без лишнего события.
+        assert!(!reg.record(50001, "World A".into(), t0 + Duration::from_secs(2)));
+        assert_eq!(
+            reg.snapshot(),
+            vec![
+                LanWorld { motd: "World A".into(), port: 50001 },
+                LanWorld { motd: "World B".into(), port: 50002 },
+            ]
+        );
+
+        // Обновление MOTD на том же порту считается изменением.
+        assert!(reg.record(50001, "World A2".into(), t0 + Duration::from_secs(4)));
+        assert_eq!(
+            reg.snapshot(),
+            vec![
+                LanWorld { motd: "World A2".into(), port: 50001 },
+                LanWorld { motd: "World B".into(), port: 50002 },
+            ]
+        );
+
+        // Через 6с после t0 World B ещё жив (граница строго > 6с).
+        assert!(!reg.prune(t0 + Duration::from_secs(6)));
+        assert_eq!(reg.snapshot().len(), 2);
+
+        // Через 7с после t0 World B протухает, а World A2 (обновлённый в t0+4с) остаётся.
+        assert!(reg.prune(t0 + Duration::from_secs(7)));
+        assert_eq!(reg.snapshot(), vec![LanWorld { motd: "World A2".into(), port: 50001 }]);
+
+        // Через 11с протухает и World A2.
+        assert!(reg.prune(t0 + Duration::from_secs(11)));
+        assert!(reg.snapshot().is_empty());
+        assert!(!reg.prune(t0 + Duration::from_secs(12)));
     }
 }

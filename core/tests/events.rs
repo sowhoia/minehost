@@ -27,6 +27,8 @@ async fn join_leave_events_flow() {
         world_name: "Event World".into(),
         secret_key: None,
         use_relays: false,
+        voice_port: None,
+        max_players: None,
     })
     .await
     .unwrap();
@@ -51,7 +53,10 @@ async fn join_leave_events_flow() {
     // Гость получил имя мира.
     let ev = next_event(&mut guest_events, "joined_host").await;
     match ev {
-        Event::JoinedHost { world_name, .. } => assert_eq!(world_name, "Event World"),
+        Event::JoinedHost { world_name, voice_port, .. } => {
+            assert_eq!(world_name, "Event World");
+            assert_eq!(voice_port, None);
+        }
         other => panic!("unexpected {other:?}"),
     }
 

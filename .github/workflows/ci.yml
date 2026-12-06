@@ -2,7 +2,65 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+
+# Новый пуш в ту же ветку отменяет предыдущий прогон.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
+  # Фронтенд быстрый и ни от чего не зависит — пусть падает первым и без Rust.
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Типы и шаблоны
+        run: npm run check
+      - name: Юнит-тесты
+        run: npm test
+
+  # Формат и линт — один раз на Linux: ждать матрицу из трёх ОС ради
+  # пропущенного пробела незачем.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: cargo fmt --all --check
+      # tauri::generate_context! вшивает содержимое build/ в бинарь, поэтому без
+      # собранного фронтенда крейт приложения не компилируется — а компилировать
+      # его надо: раньше CI не трогал его вообще.
+      - name: Собрать фронтенд для generate_context!
+        run: npm ci && npm run build
+        working-directory: app
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # Ядро гоняем на всех трёх ОС: сетевой код по-разному ведёт себя на
+  # Windows/macOS/Linux, и именно это здесь и проверяется.
   test:
     runs-on: ${{ matrix.os }}
     strategy:

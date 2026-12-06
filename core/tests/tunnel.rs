@@ -29,6 +29,8 @@ async fn tcp_roundtrip_through_tunnel() {
         world_name: "Test World".into(),
         secret_key: None,
         use_relays: false,
+        voice_port: None,
+        max_players: None,
     })
     .await
     .unwrap();
