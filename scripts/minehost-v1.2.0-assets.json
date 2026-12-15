@@ -1,0 +1,58 @@
+{
+  "latest.json": [
+    840147700,
+    "sha256:363096447e8814bd2585f6f323e65ef330978770f6f2883d07d8f83ba713b8fd"
+  ],
+  "MineHost_linux-1.2.0-1.x86_64.rpm": [
+    840136265,
+    "sha256:2cda5c1c228ad674db79f859abbc3ca546230bfedd1f9c8901b6c3ef747e2475"
+  ],
+  "MineHost_linux-1.2.0-1.x86_64.rpm.sig": [
+    840136344,
+    "sha256:bdfacfa270c62eb9b906dcf8130032b19b5ac84378f0c46345b7cda5d70f1d20"
+  ],
+  "MineHost_linux_1.2.0_amd64.AppImage": [
+    840136383,
+    "sha256:35a5824fb36380289592979717eefd29459f0aab07550a5d8bc2d5a3255694ce"
+  ],
+  "MineHost_linux_1.2.0_amd64.AppImage.sig": [
+    840136592,
+    "sha256:71aa43363ca7d71d9259967dd46d435153e5e969e6444dd42d8d1f0025109e47"
+  ],
+  "MineHost_linux_1.2.0_amd64.deb": [
+    840136129,
+    "sha256:d7652f330efe13844cd0820ca70e0d36282dd5819c0b0d90b5f98c8c2d032fdb"
+  ],
+  "MineHost_linux_1.2.0_amd64.deb.sig": [
+    840136232,
+    "sha256:4caed481447f119dff39790c0353b2a661d9cef87ad23317ca9254c0ed5981e7"
+  ],
+  "MineHost_macos-AppleSilicon_1.2.0_aarch64.dmg": [
+    840137030,
+    "sha256:48b62f02e6c2064891b7e7acd9298118384801beab41c57ced0b4e2518e35616"
+  ],
+  "MineHost_macos-AppleSilicon_aarch64.app.tar.gz": [
+    840137067,
+    "sha256:f0daae45e99fc3e6238c517ff6ede00b34ff98da1ee7d165de29cb9b59be0dfa"
+  ],
+  "MineHost_macos-AppleSilicon_aarch64.app.tar.gz.sig": [
+    840137129,
+    "sha256:be266d77076d04c674435e7e2b568e2fbd22fc0a1b94d45f6255108dcff45480"
+  ],
+  "MineHost_windows_1.2.0_x64-setup.exe": [
+    840147483,
+    "sha256:b5fb26b495b6691f59e931bc2ee68da05ec65178108329a42405838d223871f0"
+  ],
+  "MineHost_windows_1.2.0_x64-setup.exe.sig": [
+    840147539,
+    "sha256:e3f4f5fceab44823b8d3c2b25aeb3989d73e80c223968366e4d69be449546401"
+  ],
+  "MineHost_windows_1.2.0_x64_en-US.msi": [
+    840147393,
+    "sha256:a6696ecac6d7c56bbc8461929c4ac4a5424c936639a27033f396ef5fcf10dd1a"
+  ],
+  "MineHost_windows_1.2.0_x64_en-US.msi.sig": [
+    840147453,
+    "sha256:29f15d7a851aaf1a1af62eb30102b016c7d6dc2d98dfd37e5f3a6ef931c542eb"
+  ]
+}
